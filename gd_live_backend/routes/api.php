@@ -67,9 +67,9 @@ Route::get('/health/live', [OpsController::class, 'live']);
 Route::get('/health/ready', [OpsController::class, 'ready']);
 Route::get('/metrics', [OpsController::class, 'metrics']);
 Route::get('/recharge/plans', [RechargePlanController::class, 'index'])->middleware('feature_enabled:wallet_recharge_enabled');
-Route::get('/games/teen-patti/public-snapshot', [TeenPattiController::class, 'publicSnapshot']);
-Route::get('/games/greedy/public-snapshot', [GreedyGameController::class, 'publicSnapshot']);
-Route::get('/games/seven-up-down/public-snapshot', [SevenUpDownController::class, 'publicSnapshot']);
+Route::get('/games/teen-patti/public-snapshot', [TeenPattiController::class, 'publicSnapshot'])->middleware('feature_enabled:teen_patti_enabled,false');
+Route::get('/games/greedy/public-snapshot', [GreedyGameController::class, 'publicSnapshot'])->middleware('feature_enabled:greedy_enabled,false');
+Route::get('/games/seven-up-down/public-snapshot', [SevenUpDownController::class, 'publicSnapshot'])->middleware('feature_enabled:seven_up_down_enabled,false');
 Route::get('/levels', [LevelController::class, 'index']);
 
 // host/admin only

@@ -166,8 +166,16 @@ flutter:
   assets:
     - assets/images/
     - assets/images/animations/
-    - lib/modules/home/views/
-    - assets/games/teen_patti/
-    - assets/games/fortune_wheel/
-    - assets/games/seven_up_down/
+    - path: assets/games/teen_patti/
+      platforms:
+        - android
+    - path: assets/games/teen_patti/cards/
+      platforms:
+        - android
+    - path: assets/games/fortune_wheel/
+      platforms:
+        - android
+    - path: assets/games/seven_up_down/
+      platforms:
+        - android
     - assets/logos/

@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:gd_live/services/app_settings_service.dart';
 
 import '../../../../app/brand/brand.dart';
+import '../../../../app/games/game_build.dart';
 import '../../../../app/routes/app_routes.dart';
 import '../../../../app/widgets/haptics.dart';
 import '../../games/fortune_wheel/services/fortune_wheel_preload_service.dart';
@@ -83,6 +84,7 @@ class _HomeShellState extends State<_HomeShell> {
   @override
   void initState() {
     super.initState();
+    if (!gamesInBinary) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !Get.isRegistered<FortuneWheelPreloadService>()) return;
       final fortune = Get.find<FortuneWheelPreloadService>();
@@ -127,6 +129,7 @@ class _HomeShellState extends State<_HomeShell> {
   }
 
   void _scheduleFortuneWheelAutoOpen() {
+    if (!gamesInBinary) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _fortuneAutoOpenHandled || _fortuneDialogVisible) return;
       if (!Get.isRegistered<FortuneWheelPreloadService>()) return;
@@ -145,6 +148,7 @@ class _HomeShellState extends State<_HomeShell> {
   }
 
   Future<void> _openFortuneWheelDialog() async {
+    if (!gamesInBinary) return;
     if (!mounted || _fortuneDialogVisible) return;
     _fortuneDialogVisible = true;
     await showFortuneWheelDialog(context, freeSpinOnly: true);

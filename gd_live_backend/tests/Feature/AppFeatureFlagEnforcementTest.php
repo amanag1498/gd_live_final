@@ -331,6 +331,66 @@ class AppFeatureFlagEnforcementTest extends TestCase
             ->assertJsonPath('data.features.fortune_wheel_enabled', false);
     }
 
+    public function test_ios_game_flags_and_endpoint_stay_disabled_even_with_admin_switches_and_access(): void
+    {
+        config([
+            'app_features.platform.ios.teen_patti_enabled' => true,
+            'app_features.platform.ios.greedy_enabled' => true,
+            'app_features.platform.ios.fortune_wheel_enabled' => true,
+            'app_features.platform.ios.seven_up_down_enabled' => true,
+            'app_features.platform.ios.video_room_games_enabled' => true,
+            'games.fortune_wheel.enabled' => true,
+            'games.seven_up_down.enabled' => true,
+        ]);
+
+        foreach (app(GameAccessService::class)->supportedGames() as $gameKey) {
+            UserGameAccess::query()->create([
+                'user_id' => $this->member->id,
+                'game_key' => $gameKey,
+                'granted_by' => $this->admin->id,
+            ]);
+        }
+
+        Sanctum::actingAs($this->member);
+        $request = $this->withHeaders(['X-Client-Platform' => 'ios']);
+        $response = $request->getJson('/api/app-config')->assertOk();
+        foreach (['teen_patti', 'greedy', 'fortune_wheel', 'seven_up_down', 'video_room_games'] as $key) {
+            $response->assertJsonPath("data.features.{$key}_enabled", false);
+        }
+
+        $this->withHeaders(['X-Client-Platform' => 'ios'])
+            ->getJson('/api/games/teen-patti')
+            ->assertForbidden()
+            ->assertJsonPath('error', 'FEATURE_DISABLED');
+    }
+
+    public function test_public_game_snapshots_respect_platform_flags_without_requiring_android_login(): void
+    {
+        foreach ([
+            'teen-patti' => 'teen_patti_enabled',
+            'greedy' => 'greedy_enabled',
+            'seven-up-down' => 'seven_up_down_enabled',
+        ] as $path => $feature) {
+            config(["app_features.platform.android.{$feature}" => true]);
+
+            $this->withHeaders($this->iosHeaders())
+                ->getJson("/api/games/{$path}/public-snapshot")
+                ->assertForbidden()
+                ->assertJsonPath('error', 'FEATURE_DISABLED')
+                ->assertJsonPath('feature', $feature);
+
+            $this->withHeaders($this->androidHeaders())
+                ->getJson("/api/games/{$path}/public-snapshot")
+                ->assertOk();
+
+            config(["app_features.platform.android.{$feature}" => false]);
+            $this->withHeaders($this->androidHeaders())
+                ->getJson("/api/games/{$path}/public-snapshot")
+                ->assertForbidden()
+                ->assertJsonPath('feature', $feature);
+        }
+    }
+
     public function test_app_config_exposes_lucky_7_only_when_all_room_visibility_gates_are_enabled(): void
     {
         Sanctum::actingAs($this->member);

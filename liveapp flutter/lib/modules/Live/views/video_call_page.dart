@@ -25,6 +25,7 @@ import '../../banners/models/banner_item.dart';
 import '../../banners/services/banner_service.dart';
 import '../../calls/controllers/call_controller.dart';
 import '../../../app/brand/brand.dart';
+import '../../../app/games/game_build.dart';
 import '../../../app/routes/app_routes.dart';
 import '../../../app/widgets/coin_lottie.dart';
 import '../../../app/widgets/gd_live_logo.dart';
@@ -207,7 +208,7 @@ class _VideoCallPageState extends State<VideoCallPage>
         }
       },
     );
-    unawaited(_refreshRoomGameAvailability());
+    if (gamesInBinary) unawaited(_refreshRoomGameAvailability());
     _bootstrap();
   }
 
@@ -1905,7 +1906,7 @@ class _VideoCallPageState extends State<VideoCallPage>
     final showGiftInChatFooter = true;
 
     if (_isHost) {
-      if (_showTeenPattiInVideoRoom) {
+      if (gamesInBinary && _showTeenPattiInVideoRoom) {
         actions.add(
           _FooterCircleAction(
             icon: Icons.casino_rounded,
@@ -1996,7 +1997,7 @@ class _VideoCallPageState extends State<VideoCallPage>
               icon: Icons.cameraswitch_rounded,
               onTap: _flipCamera,
             ),
-            if (_showTeenPattiInVideoRoom)
+            if (gamesInBinary && _showTeenPattiInVideoRoom)
               _FooterActionItem(
                 icon: Icons.casino_rounded,
                 onTap: _openGamesSheet,
@@ -2030,7 +2031,7 @@ class _VideoCallPageState extends State<VideoCallPage>
     const showGiftInChatFooter = true;
     final pending = _pendingRequestId != null && _requestStatus == 'pending';
     return <Widget>[
-      if (_showTeenPattiInVideoRoom)
+      if (gamesInBinary && _showTeenPattiInVideoRoom)
         _ResponsiveChatInputAction(
           icon: Icons.casino_rounded,
           label: 'Games',
@@ -2076,6 +2077,7 @@ class _VideoCallPageState extends State<VideoCallPage>
   }
 
   bool get _showTeenPattiInVideoRoom {
+    if (!gamesInBinary) return false;
     final settings = Get.find<AppSettingsService>();
     return (settings.teenPattiEnabled ||
             settings.greedyEnabled ||
@@ -2085,6 +2087,7 @@ class _VideoCallPageState extends State<VideoCallPage>
   }
 
   Future<void> _openGamesSheet() async {
+    if (!gamesInBinary) return;
     if (_gameSurfaceOpen) {
       return;
     }

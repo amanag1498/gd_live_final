@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Schema;
 
 class AppSettingsService
 {
+    // Match the current iOS binary. Change only with a reviewed iOS game release.
+    private const IOS_GAMES_IN_APP = false;
+
     private const SETTINGS_CACHE_KEY = 'app_settings:all:v1';
 
     private const PUBLIC_APP_CONFIG_CACHE_KEY = 'app_config:public:v5';
@@ -207,30 +210,35 @@ class AppSettingsService
             'type' => 'boolean',
             'group' => 'ios',
             'default' => false,
+            'hint' => 'Unavailable in the current iOS app binary. This switch alone cannot enable it.',
         ],
         'app_features.platform.ios.greedy_enabled' => [
             'label' => 'Greedy',
             'type' => 'boolean',
             'group' => 'ios',
             'default' => false,
+            'hint' => 'Unavailable in the current iOS app binary. This switch alone cannot enable it.',
         ],
         'app_features.platform.ios.fortune_wheel_enabled' => [
             'label' => 'Fortune Wheel',
             'type' => 'boolean',
             'group' => 'ios',
             'default' => false,
+            'hint' => 'Unavailable in the current iOS app binary. This switch alone cannot enable it.',
         ],
         'app_features.platform.ios.seven_up_down_enabled' => [
             'label' => 'Lucky 7',
             'type' => 'boolean',
             'group' => 'ios',
             'default' => false,
+            'hint' => 'Unavailable in the current iOS app binary. This switch alone cannot enable it.',
         ],
         'app_features.platform.ios.video_room_games_enabled' => [
             'label' => 'Video Room Games Strip',
             'type' => 'boolean',
             'group' => 'ios',
             'default' => false,
+            'hint' => 'Unavailable in the current iOS app binary. This switch alone cannot enable it.',
         ],
     ];
 
@@ -774,19 +782,20 @@ class AppSettingsService
     {
         $platform = $this->normalizeClientPlatform($platform);
         $prefix = "app_features.platform.{$platform}";
-        $teenPattiEnabled = (bool) config("{$prefix}.teen_patti_enabled", false)
+        $gamesInApp = $platform !== 'ios' || self::IOS_GAMES_IN_APP;
+        $teenPattiEnabled = $gamesInApp && (bool) config("{$prefix}.teen_patti_enabled", false)
             && (bool) ($access[GameAccessService::GAME_TEEN_PATTI] ?? false);
-        $greedyEnabled = (bool) config("{$prefix}.greedy_enabled", false)
+        $greedyEnabled = $gamesInApp && (bool) config("{$prefix}.greedy_enabled", false)
             && (bool) ($access[GameAccessService::GAME_GREEDY] ?? false);
-        $fortuneWheelEnabled = (bool) config("{$prefix}.fortune_wheel_enabled", false)
+        $fortuneWheelEnabled = $gamesInApp && (bool) config("{$prefix}.fortune_wheel_enabled", false)
             && (bool) config('games.fortune_wheel.enabled', false)
             && (bool) config('games.fortune_wheel.visible_in_video_room_strip', true)
             && (bool) ($access[GameAccessService::GAME_FORTUNE_WHEEL] ?? false);
-        $sevenUpDownEnabled = (bool) config("{$prefix}.seven_up_down_enabled", false)
+        $sevenUpDownEnabled = $gamesInApp && (bool) config("{$prefix}.seven_up_down_enabled", false)
             && (bool) config('games.seven_up_down.enabled', false)
             && (bool) config('games.seven_up_down.visible_in_video_room_strip', true)
             && (bool) ($access[GameAccessService::GAME_SEVEN_UP_DOWN] ?? false);
-        $videoRoomGamesEnabled = (bool) config("{$prefix}.video_room_games_enabled", false)
+        $videoRoomGamesEnabled = $gamesInApp && (bool) config("{$prefix}.video_room_games_enabled", false)
             && ($teenPattiEnabled || $greedyEnabled || $fortuneWheelEnabled || $sevenUpDownEnabled);
 
         return [
@@ -833,6 +842,16 @@ class AppSettingsService
     public function featureEnabled(string $featureKey, ?string $platform): bool
     {
         $platform = $this->normalizeClientPlatform($platform);
+
+        if ($platform === 'ios' && ! self::IOS_GAMES_IN_APP && in_array($featureKey, [
+            'teen_patti_enabled',
+            'greedy_enabled',
+            'fortune_wheel_enabled',
+            'seven_up_down_enabled',
+            'video_room_games_enabled',
+        ], true)) {
+            return false;
+        }
 
         return (bool) config("app_features.platform.{$platform}.{$featureKey}", true);
     }

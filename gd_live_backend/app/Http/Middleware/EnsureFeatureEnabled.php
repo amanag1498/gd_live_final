@@ -11,7 +11,7 @@ class EnsureFeatureEnabled
 {
     public function __construct(private AppSettingsService $settings) {}
 
-    public function handle(Request $request, Closure $next, string $featureKey)
+    public function handle(Request $request, Closure $next, string $featureKey, string $requireUserAccess = 'true')
     {
         if (! $this->settings->featureEnabled(
             $featureKey,
@@ -33,7 +33,7 @@ class EnsureFeatureEnabled
             default => null,
         };
 
-        if ($gameKey !== null) {
+        if ($gameKey !== null && $requireUserAccess !== 'false') {
             $games = app(GameAccessService::class);
 
             if (! $games->userHasAccess($request->user(), $gameKey)) {

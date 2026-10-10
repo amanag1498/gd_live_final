@@ -7,6 +7,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../app/brand/brand.dart';
+import '../app/games/game_build.dart';
 import 'api_client.dart';
 import 'storage_service.dart';
 
@@ -336,20 +337,19 @@ class AppPlatformFeatureFlags {
         fallback: true,
       ),
       hostCallingEnabled: toBool(json['host_calling_enabled'], fallback: true),
-      teenPattiEnabled: toBool(json['teen_patti_enabled'], fallback: false),
-      greedyEnabled: toBool(json['greedy_enabled'], fallback: false),
-      fortuneWheelEnabled: toBool(
-        json['fortune_wheel_enabled'],
-        fallback: false,
-      ),
-      sevenUpDownEnabled: toBool(
-        json['seven_up_down_enabled'],
-        fallback: false,
-      ),
-      videoRoomGamesEnabled: toBool(
-        json['video_room_games_enabled'],
-        fallback: false,
-      ),
+      teenPattiEnabled:
+          gamesInBinary && toBool(json['teen_patti_enabled'], fallback: false),
+      greedyEnabled:
+          gamesInBinary && toBool(json['greedy_enabled'], fallback: false),
+      fortuneWheelEnabled:
+          gamesInBinary &&
+          toBool(json['fortune_wheel_enabled'], fallback: false),
+      sevenUpDownEnabled:
+          gamesInBinary &&
+          toBool(json['seven_up_down_enabled'], fallback: false),
+      videoRoomGamesEnabled:
+          gamesInBinary &&
+          toBool(json['video_room_games_enabled'], fallback: false),
     );
   }
 }
