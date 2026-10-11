@@ -1549,6 +1549,7 @@ class _VideoCallPageState extends State<VideoCallPage>
       isScrollControlled: true,
       builder: (context) {
         return _gdModalSheet(
+          scrollable: true,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2199,6 +2200,7 @@ class _VideoCallPageState extends State<VideoCallPage>
     double maxHeightFactor = .88,
     EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(18, 12, 18, 14),
     bool scrollable = false,
+    bool expandChild = false,
   }) {
     return SafeArea(
       top: false,
@@ -2212,6 +2214,7 @@ class _VideoCallPageState extends State<VideoCallPage>
             maxHeightFactor: maxHeightFactor,
             padding: padding,
             scrollable: scrollable,
+            expandChild: expandChild,
             child: child,
           ),
         ),
@@ -3234,8 +3237,10 @@ class _VideoCallPageState extends State<VideoCallPage>
       builder: (_) {
         return _gdModalSheet(
           maxHeightFactor: .86,
+          expandChild: participants.isNotEmpty,
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize:
+                participants.isEmpty ? MainAxisSize.min : MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _gdSheetIntro(
@@ -3262,9 +3267,8 @@ class _VideoCallPageState extends State<VideoCallPage>
                   ),
                 )
               else
-                Flexible(
+                Expanded(
                   child: ListView.separated(
-                    shrinkWrap: true,
                     itemCount: participants.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (_, i) {
@@ -8624,6 +8628,7 @@ class _HostModerationSheet extends StatelessWidget {
       radius: 30,
       maxHeightFactor: .88,
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+      scrollable: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

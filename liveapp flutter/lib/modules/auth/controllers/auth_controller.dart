@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -62,19 +64,8 @@ class AuthController extends GetxController {
     try {
       final u = await signIn();
       user.value = u;
-      if (Get.isRegistered<AppSettingsService>()) {
-        await Get.find<AppSettingsService>().refresh();
-      }
-      if (Get.isRegistered<AppCallController>()) {
-        await Get.find<AppCallController>().restartSocket();
-      }
-      if (Get.isRegistered<UserBlockController>()) {
-        await Get.find<UserBlockController>().refreshForCurrentAuth();
-      }
-      if (Get.isRegistered<LiveRoomsController>()) {
-        await Get.find<LiveRoomsController>().refreshForCurrentAuth();
-      }
       Get.offAllNamed(Routes.home);
+      unawaited(_refreshAfterLogin());
     } on AuthSignInCancelledException {
       error.value = '';
     } catch (e) {
@@ -94,6 +85,30 @@ class AuthController extends GetxController {
     } finally {
       loading.value = false;
       activeProvider.value = '';
+    }
+  }
+
+  Future<void> _refreshAfterLogin() async {
+    try {
+      final tasks = <Future<void>>[
+        if (Get.isRegistered<AppSettingsService>())
+          Get.find<AppSettingsService>().refresh(),
+        if (Get.isRegistered<AppCallController>())
+          Get.find<AppCallController>().restartSocket(),
+        if (Get.isRegistered<UserBlockController>())
+          Get.find<UserBlockController>().refreshForCurrentAuth(),
+        if (Get.isRegistered<LiveRoomsController>())
+          Get.find<LiveRoomsController>().refreshForCurrentAuth(),
+      ];
+      await Future.wait(
+        tasks.map(
+          (task) => task.catchError((Object error) {
+            debugPrint('[auth] post-login refresh failed: $error');
+          }),
+        ),
+      );
+    } catch (error) {
+      debugPrint('[auth] post-login refresh setup failed: $error');
     }
   }
 

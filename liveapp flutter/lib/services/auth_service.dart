@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart' hide Response;
 import 'package:firebase_auth/firebase_auth.dart' as fb;
@@ -247,25 +249,6 @@ class AuthService {
     }
 
     await storage.saveAuth(token, model.toJson());
-    if (Get.isRegistered<MetaAttributionService>()) {
-      final attribution = Get.find<MetaAttributionService>();
-      await attribution.requestTrackingConsent();
-      await attribution.logLifecycleEvent(
-        'login',
-        provider: deviceName.replaceFirst('flutter-', ''),
-        isNewUser: data['is_new_user'] == true,
-      );
-      if (data['is_new_user'] == true) {
-        await attribution.logLifecycleEvent('complete_registration');
-      }
-    }
-    try {
-      await PushService.instance.init(api: api);
-      await PushService.instance.requestPermissionAndRegister();
-    } catch (error) {
-      debugPrint('[push] registration after login failed: $error');
-    }
-
     try {
       final verification = await api.get<Map<String, dynamic>>('ws/verify');
       final verificationData = verification.data ?? {};
@@ -280,8 +263,41 @@ class AuthService {
       rethrow;
     }
 
+    // Native consent and notification prompts can remain pending while the app
+    // is foregrounded. They must not hold the authenticated login screen open.
+    unawaited(_trackLogin(deviceName, data['is_new_user'] == true));
+    unawaited(_registerPushAfterLogin(token));
     debugPrint('[auth] login flow completed successfully');
     return model;
+  }
+
+  Future<void> _trackLogin(String deviceName, bool isNewUser) async {
+    if (!Get.isRegistered<MetaAttributionService>()) return;
+    try {
+      final attribution = Get.find<MetaAttributionService>();
+      await attribution.requestTrackingConsent();
+      await attribution.logLifecycleEvent(
+        'login',
+        provider: deviceName.replaceFirst('flutter-', ''),
+        isNewUser: isNewUser,
+      );
+      if (isNewUser) {
+        await attribution.logLifecycleEvent('complete_registration');
+      }
+    } catch (error) {
+      debugPrint('[meta] login attribution failed: $error');
+    }
+  }
+
+  Future<void> _registerPushAfterLogin(String token) async {
+    try {
+      if (storage.token != token) return;
+      await PushService.instance.init(api: api);
+      if (storage.token != token) return;
+      await PushService.instance.requestPermissionAndRegister();
+    } catch (error) {
+      debugPrint('[push] registration after login failed: $error');
+    }
   }
 
   Future<Never> _throwFriendlyBackendError(DioException error) async {
