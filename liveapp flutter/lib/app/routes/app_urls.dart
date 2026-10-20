@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 class AppUrls {
   static const String apiHost = String.fromEnvironment(
     'APP_API_HOST',
@@ -31,21 +29,14 @@ class AppUrls {
     defaultValue: '',
   );
 
-  static bool get _isIos =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-
   static String get socketHost =>
-      _configuredSocketHost.isNotEmpty
-          ? _configuredSocketHost
-          : (_isIos ? 'ws.gdlive.in' : '31.97.233.109');
+      _configuredSocketHost.isNotEmpty ? _configuredSocketHost : 'ws.gdlive.in';
 
   static int get wsPort =>
-      _configuredWsPort > 0 ? _configuredWsPort : (_isIos ? 443 : 4001);
+      _configuredWsPort > 0 ? _configuredWsPort : 443;
 
   static String get socketScheme =>
-      _configuredSocketScheme.isNotEmpty
-          ? _configuredSocketScheme
-          : (_isIos ? 'wss' : 'ws');
+      _configuredSocketScheme.isNotEmpty ? _configuredSocketScheme : 'wss';
 
   static String get apiOrigin =>
       _buildOrigin(apiScheme, apiHost, apiPort, omitDefaultPort: true);

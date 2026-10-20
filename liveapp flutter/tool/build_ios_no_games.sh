@@ -6,8 +6,8 @@ cd "$(dirname "$0")/.."
 build_start="$(mktemp)"
 trap 'rm -f "$build_start"' EXIT
 
-# Use this entry point for App Store builds. The explicit value documents the
-# release intent even though the source default also excludes games.
+# Use this entry point for App Store builds. The source default includes games,
+# so the explicit false value is required to exclude them from the iOS binary.
 flutter build ipa --release --dart-define=GD_LIVE_INCLUDE_GAMES=false "$@"
 
 ipa="$(find build/ios/ipa -maxdepth 1 -name '*.ipa' -type f -newer "$build_start" -print -quit)"

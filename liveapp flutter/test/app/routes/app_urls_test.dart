@@ -14,10 +14,10 @@ void main() {
     expect(AppUrls.wsCalls, 'wss://ws.gdlive.in:443/calls');
   });
 
-  test('preserves the existing Android socket endpoint', () {
+  test('uses secure production sockets on Android', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
 
-    expect(AppUrls.socketOrigin, 'ws://31.97.233.109:4001');
-    expect(AppUrls.wsRooms, 'ws://31.97.233.109:4001/rooms');
+    expect(AppUrls.socketOrigin, 'wss://ws.gdlive.in:443');
+    expect(AppUrls.wsRooms, 'wss://ws.gdlive.in:443/rooms');
   });
 }

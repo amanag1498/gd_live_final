@@ -27,6 +27,7 @@ class ReportsController extends Controller
     {
         $timezone = (string) config('app.timezone', 'Asia/Kolkata');
         $hostId = $request->integer('host_id');
+        $search = trim((string) $request->query('q', ''));
         $range = $request->input('range', 'daily');
         $from = $request->date('from', null, $timezone) ?: now($timezone)->subDays(6)->startOfDay();
         $to = $request->date('to', null, $timezone) ?: now($timezone)->endOfDay();
@@ -36,16 +37,23 @@ class ReportsController extends Controller
         $hosts = $this->hostReportQuery($request)
             ->with(['user', 'agency'])
             ->when($hostId, fn ($query) => $query->whereKey($hostId))
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($query) use ($search) {
+                    $query->whereHas('user', fn ($user) => $user->where('name', 'like', "%{$search}%"))
+                        ->orWhere('stage_name', 'like', "%{$search}%");
+                    if (ctype_digit($search)) {
+                        $query->orWhere('user_id', (int) $search);
+                    }
+                });
+            })
             ->orderBy('id', 'desc')
             ->when(! $hostId, fn ($query) => $query->limit(500))
             ->get();
         $hostsById = $hosts->keyBy('id');
         if ($hostId && ! $hostsById->has($hostId)) {
-            abort(404);
+            abort_unless($search !== '' && $this->hostReportQuery($request)->whereKey($hostId)->exists(), 404);
         }
-        $reportHostIds = $hostId
-            ? collect([$hostId])
-            : $hosts->pluck('id')->unique()->values();
+        $reportHostIds = $hosts->pluck('id')->unique()->values();
 
         $rooms = LiveRoom::query()
             ->whereIn('host_id', $reportHostIds)
@@ -203,6 +211,7 @@ class ReportsController extends Controller
             'rows' => $rows,
             'hosts' => $hosts,
             'hostId' => $hostId,
+            'search' => $search,
             'range' => $range,
             'from' => $from,
             'to' => $to,

@@ -271,6 +271,34 @@ class AgencyReportingTest extends TestCase
         $this->assertContains($ownHostUser->id, $exportedHostUserIds);
         $this->assertNotContains($otherHostUser->id, $exportedHostUserIds);
 
+        foreach (['Orbit Host', 'Orbit Nova', (string) $ownHostUser->id] as $search) {
+            $response = $this->actingAs($owner)
+                ->get(route('agency.reports.hosts', ['q' => $search]))
+                ->assertOk();
+            $this->assertSame(
+                [$ownHost->id],
+                collect($response->viewData('rows'))->pluck('host_id')->unique()->values()->all(),
+            );
+        }
+
+        $otherHostSearch = $this->actingAs($owner)
+            ->get(route('agency.reports.hosts', ['q' => (string) $otherHostUser->id]))
+            ->assertOk();
+        $this->assertCount(0, $otherHostSearch->viewData('rows'));
+
+        $filteredCsv = $this->actingAs($owner)
+            ->get(route('agency.reports.hosts.csv', ['q' => (string) $ownHostUser->id]))
+            ->assertOk()
+            ->streamedContent();
+        $filteredHostUserIds = collect(preg_split('/\r\n|\r|\n/', trim($filteredCsv)))
+            ->skip(1)
+            ->filter()
+            ->map(fn (string $line) => (int) (str_getcsv($line)[1] ?? 0))
+            ->unique()
+            ->values()
+            ->all();
+        $this->assertSame([$ownHostUser->id], $filteredHostUserIds);
+
         $this->actingAs($owner)
             ->get(route('agency.reports.hosts.show', $ownHost))
             ->assertOk()

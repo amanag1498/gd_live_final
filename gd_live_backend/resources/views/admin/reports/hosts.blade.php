@@ -18,7 +18,8 @@
           <h3 class="text-base font-semibold text-gray-900 dark:text-white">Host Performance Reports</h3>
           <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Track room output, video call coins, room gifts, PK gifts, and gross host performance across daily or weekly slices.</p>
         </div>
-        <form class="grid gap-3 md:grid-cols-2 xl:grid-cols-[220px_160px_150px_150px_auto]" method="get">
+        <form class="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_220px_140px_145px_145px_auto]" method="get">
+          <input type="search" name="q" class="{{ $inputClass }}" value="{{ $search }}" placeholder="Host name or user ID" aria-label="Search by host name or user ID" maxlength="100">
           <select name="host_id" class="{{ $inputClass }}">
             <option value="">All hosts</option>
             @foreach($hosts as $h)
@@ -86,7 +87,7 @@
             <td class="px-4 py-4 font-semibold text-gray-900 dark:text-white">{{ number_format($r['gross_coins']) }}</td>
           </tr>
         @empty
-          <tr class="bg-white dark:bg-gray-900"><td colspan="8" class="px-4 py-10 text-center text-gray-500 dark:text-gray-400">No host data in this range.</td></tr>
+          <tr class="bg-white dark:bg-gray-900"><td colspan="8" class="px-4 py-10 text-center text-gray-500 dark:text-gray-400">{{ $search !== '' && $hosts->isEmpty() ? 'No hosts match this name or user ID.' : 'No host data in this range.' }}</td></tr>
         @endforelse
         </tbody>
       </table>
