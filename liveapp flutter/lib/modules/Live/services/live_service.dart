@@ -60,9 +60,7 @@ class LiveService {
 
   Future<void> heartbeat(String roomId) async {
     roomId = _requireRoomId(roomId, action: 'send live heartbeat');
-    try {
-      await api.post('live/rooms/$roomId/heartbeat');
-    } on DioException catch (_) {}
+    await api.post('live/rooms/$roomId/heartbeat');
   }
 
   Future<List<home_dto.LiveRoomModel>> listLiveRooms() async {

@@ -11,6 +11,7 @@ use App\Models\UserSubscription;
 use App\Services\LiveKitRoomAdminService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Redis;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
@@ -179,6 +180,10 @@ class LiveRoomFlowTest extends TestCase
 
     public function test_host_end_flow_is_idempotent_and_closes_open_participants(): void
     {
+        config()->set('services.livekit.http_url', 'https://livekit.example.test');
+        config()->set('services.livekit.api_key', 'test-key');
+        config()->set('services.livekit.api_secret', 'test-secret');
+        Http::fake(['livekit.example.test/*' => Http::response([], 200)]);
         [$hostUser, $room] = $this->makeLiveRoom();
         $viewer = User::factory()->create();
         $viewer->assignRole('user');
@@ -204,6 +209,9 @@ class LiveRoomFlowTest extends TestCase
             ->where('live_room_id', $room->id)
             ->whereNull('left_at')
             ->count());
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request->url() === 'https://livekit.example.test/twirp/livekit.RoomService/DeleteRoom'
+            && $request['room'] === $room->room_id);
     }
 
     public function test_admin_force_end_records_the_action_time(): void
@@ -255,6 +263,25 @@ class LiveRoomFlowTest extends TestCase
         $this->assertSame('ended', $room->status);
         $this->assertSame('admin_force_end', $room->end_reason);
         $this->assertSame($forceEndedAt->toDateTimeString(), $room->ended_at?->toDateTimeString());
+    }
+
+    public function test_admin_edit_ending_a_room_closes_its_participants(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+        [, $room] = $this->makeLiveRoom();
+
+        $this->actingAs($admin)->put(route('admin.live-rooms.update', $room), [
+            'host_id' => $room->host_id,
+            'room_id' => $room->room_id,
+            'status' => 'ended',
+        ])->assertRedirect(route('admin.live-rooms.index'));
+
+        $room->refresh();
+        $this->assertSame('ended', $room->status);
+        $this->assertSame('admin_force_end', $room->end_reason);
+        $this->assertNotNull($room->ended_at);
+        $this->assertSame(0, $room->participants()->whereNull('left_at')->count());
     }
 
     public function test_admin_can_open_silent_live_room_observer_page(): void
@@ -489,6 +516,47 @@ class LiveRoomFlowTest extends TestCase
     {
         [, $room] = $this->makeLiveRoom();
         $room->forceFill(['last_activity_at' => now()])->save();
+
+        $livekit = $this->mock(LiveKitRoomAdminService::class);
+        $livekit->shouldReceive('hasActiveHost')
+            ->once()
+            ->with($room->room_id)
+            ->andReturn(true);
+
+        Artisan::call('live-rooms:cleanup', ['--stale-minutes' => 2]);
+
+        $this->assertDatabaseHas('live_rooms', [
+            'id' => $room->id,
+            'status' => 'live',
+            'ended_at' => null,
+        ]);
+    }
+
+    public function test_cleanup_preserves_stale_heartbeat_when_livekit_host_is_active(): void
+    {
+        [, $room] = $this->makeLiveRoom();
+        $room->forceFill(['last_activity_at' => now()->subMinutes(5)])->save();
+
+        $livekit = $this->mock(LiveKitRoomAdminService::class);
+        $livekit->shouldReceive('hasActiveHost')
+            ->once()
+            ->with($room->room_id)
+            ->andReturn(true);
+
+        Artisan::call('live-rooms:cleanup', ['--stale-minutes' => 2]);
+
+        $this->assertDatabaseHas('live_rooms', [
+            'id' => $room->id,
+            'status' => 'live',
+            'ended_at' => null,
+        ]);
+    }
+
+    public function test_cleanup_preserves_room_when_host_row_is_missing_but_livekit_host_is_active(): void
+    {
+        [, $room] = $this->makeLiveRoom();
+        $room->participants()->where('role', 'host')->delete();
+        $room->forceFill(['started_at' => now()->subMinutes(5), 'last_activity_at' => now()->subMinutes(5)])->save();
 
         $livekit = $this->mock(LiveKitRoomAdminService::class);
         $livekit->shouldReceive('hasActiveHost')

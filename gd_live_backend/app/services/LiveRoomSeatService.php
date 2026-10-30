@@ -684,13 +684,14 @@ class LiveRoomSeatService
     public function endRoom(LiveRoom $room, string $reason, ?User $actor = null): LiveRoom
     {
         $now = now();
-        $revokeIdentities = [];
+        $endedNow = false;
 
-        DB::transaction(function () use ($room, $reason, $now, &$revokeIdentities) {
+        DB::transaction(function () use ($room, $reason, $now, &$endedNow) {
             $lockedRoom = LiveRoom::query()->lockForUpdate()->findOrFail($room->id);
             if ($lockedRoom->ended_at && $lockedRoom->status === 'ended') {
                 return;
             }
+            $endedNow = true;
 
             $endedAt = $lockedRoom->ended_at ?? $now;
 
@@ -702,7 +703,6 @@ class LiveRoomSeatService
 
             foreach ($openParticipants as $participant) {
                 if ($participant->role === 'speaker') {
-                    $revokeIdentities[] = $this->participantIdentity($participant);
                     $meta = $participant->meta ?? [];
                     unset($meta['speaker_since']);
                     $participant->role = $this->audienceRole($lockedRoom);
@@ -751,22 +751,23 @@ class LiveRoomSeatService
             ]);
         });
 
-        foreach ($revokeIdentities as $identity) {
+        if ($endedNow) {
             try {
-                $this->liveKit->setParticipantCanPublish($room->room_id, $identity, false);
+                $this->liveKit->deleteRoom($room->room_id);
             } catch (\Throwable $e) {
-                Log::error('LIVE_ROOM_END_REVOKE_FAILED', [
+                Log::error('LIVE_ROOM_DELETE_LIVEKIT_FAILED', [
                     'room_id' => $room->room_id,
-                    'identity' => $identity,
                     'error' => $e->getMessage(),
                 ]);
             }
         }
 
         $fresh = $room->fresh();
-        LiveRoomBroadcaster::broadcast($fresh, 'ended');
+        if ($endedNow) {
+            LiveRoomBroadcaster::broadcast($fresh, 'ended');
+        }
 
-        if ($actor && $this->isAdminLike($actor)) {
+        if ($endedNow && $actor && $this->isAdminLike($actor)) {
             $this->audit($fresh, $actor, null, 'room_force_ended', $room->status, 'ended', $reason);
         }
 

@@ -127,15 +127,25 @@ class LiveRoomAdminController extends Controller
         ]);
 
 
-            $beforeStatus = $live_room->status;
+    $beforeStatus = $live_room->status;
     $beforeTitle  = (string) $live_room->title;
     $beforeHost   = (int) $live_room->host_id;
+    $endingNow = $beforeStatus === 'live' && $data['status'] === 'ended';
+    $endReason = $data['end_reason'] ?? 'admin_force_end';
+    if ($endingNow) {
+        unset($data['status'], $data['ended_at'], $data['end_reason']);
+    }
 
     $host = Host::query()->findOrFail($data['host_id']);
     $live_room->update($data + [
         'agency_id' => $host->agency_id,
         'last_activity_at' => now(),
     ]);
+    if ($endingNow) {
+        $this->seats->endRoom($live_room, $endReason, $request->user());
+
+        return redirect()->route('admin.live-rooms.index')->with('ok','Live room updated.');
+    }
     $room = $live_room->fresh();
 
     // 🔊 decide & broadcast

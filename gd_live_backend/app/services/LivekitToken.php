@@ -8,7 +8,7 @@ use Illuminate\Support\Str;
 
 class LivekitToken
 {
-    public static function serverToken(?int $ttlSec = null, ?string $roomId = null): string
+    public static function serverToken(?int $ttlSec = null, ?string $roomId = null, bool $canCreateRoom = false): string
     {
         $apiKey = (string) config('services.livekit.api_key', '');
         $apiSecret = (string) config('services.livekit.api_secret', '');
@@ -19,6 +19,9 @@ class LivekitToken
             'roomAdmin' => true,
             'roomList' => true,
         ];
+        if ($canCreateRoom) {
+            $videoGrant['roomCreate'] = true;
+        }
         if ($roomId !== null && trim($roomId) !== '') {
             $videoGrant['room'] = trim($roomId);
         }

@@ -7,6 +7,29 @@ use Illuminate\Support\Facades\Log;
 
 class LiveKitRoomAdminService
 {
+    public function deleteRoom(string $roomId): void
+    {
+        $baseUrl = $this->httpBaseUrl();
+        if ($baseUrl === '' || ! config('services.livekit.api_key') || ! config('services.livekit.api_secret')) {
+            throw new \RuntimeException('LiveKit admin credentials are not configured.');
+        }
+
+        $response = Http::withToken(LivekitToken::serverToken(roomId: $roomId, canCreateRoom: true))
+            ->acceptJson()
+            ->timeout(8)
+            ->post(rtrim($baseUrl, '/').'/twirp/livekit.RoomService/DeleteRoom', [
+                'room' => $roomId,
+            ]);
+
+        if ($response->status() !== 404 && $response->failed()) {
+            throw new \RuntimeException(sprintf(
+                'LiveKit DeleteRoom failed (%d): %s',
+                $response->status(),
+                trim($response->body())
+            ));
+        }
+    }
+
     /**
      * Return whether LiveKit currently has an active host in the room.
      *

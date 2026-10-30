@@ -444,7 +444,7 @@ class AppSettingsService
             'type' => 'string',
             'group' => 'economy',
             'default' => 'probability',
-            'options' => ['random', 'minimum_bet', 'highest_bet', 'probability', 'treasury_affordable'],
+            'options' => ['random', 'minimum_bet', 'highest_bet', 'probability'],
             'hint' => 'Server-side winner selection strategy for Greedy round settlement.',
         ],
         'games.greedy.multiplier_a' => [

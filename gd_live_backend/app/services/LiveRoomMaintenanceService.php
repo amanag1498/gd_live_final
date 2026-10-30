@@ -139,12 +139,8 @@ class LiveRoomMaintenanceService
         $hasAnyHost = $room->participants->contains(fn ($p) => $p->role === 'host');
         $lastActivity = $room->last_activity_at ?? $room->updated_at ?? $room->started_at ?? $room->created_at;
 
-        if ($lastActivity && $lastActivity->lte($cutoff)) {
-            return 'stale_cleanup';
-        }
-
-        if (!$hasOpenHost) {
-            return $hasAnyHost ? 'host_left' : 'host_disconnected';
+        if (!$hasOpenHost && $hasAnyHost) {
+            return 'host_left';
         }
 
         $startedAt = $room->started_at ?? $room->created_at;
@@ -154,7 +150,9 @@ class LiveRoomMaintenanceService
 
         $hasLivekitHost = $this->livekit->hasActiveHost((string) $room->room_id);
         if ($hasLivekitHost === false) {
-            return 'host_disconnected';
+            return $lastActivity && $lastActivity->lte($cutoff)
+                ? 'stale_cleanup'
+                : 'host_disconnected';
         }
 
         return null;

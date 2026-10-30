@@ -16,6 +16,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -110,6 +111,7 @@ class _VideoCallPageState extends State<VideoCallPage>
   bool _endSent = false;
   bool _roomSocketJoined = false;
   bool _exiting = false;
+  bool _checkingHostRoomLive = false;
   StreamSubscription<Map<String, dynamic>>? _seatEventsSub;
   StreamSubscription<Map<String, dynamic>>? _giftEventsSub;
   StreamSubscription<Map<String, dynamic>>? _roomLifecycleSub;
@@ -490,11 +492,11 @@ class _VideoCallPageState extends State<VideoCallPage>
     _bindSeatEvents();
     _bindGiftEvents();
     _bindRoomLifecycleEvents();
+    _bindSocketConnectionEvents();
     _bindChatEvents();
     _bindModerationEvents();
     if (_pkCapable) {
       _bindPkEvents();
-      _bindSocketConnectionEvents();
       await _syncPkState(prefill: widget.room.pkActive);
     }
     _connect();
@@ -631,12 +633,27 @@ class _VideoCallPageState extends State<VideoCallPage>
       final l = room.createListener();
       _listener = l;
 
-      l.on<RoomReconnectingEvent>(
-        (_) => setState(() => _error = 'Reconnecting…'),
-      );
+      l.on<RoomReconnectingEvent>((_) {
+        if (!mounted || _exiting) return;
+        _hudTimer?.cancel();
+        setState(() {
+          _error = 'Reconnecting…';
+          _timerText = 'RECONNECTING';
+        });
+      });
       l.on<RoomReconnectedEvent>((_) async {
         if (!mounted) return;
-        setState(() => _error = null);
+        setState(() {
+          _error = null;
+          _timerText = 'CHECKING ROOM';
+        });
+        if (_isHost) {
+          await _checkHostRoomLive();
+          if (_exiting) return;
+        } else {
+          _liveStart ??= DateTime.now();
+          _startLiveHud(_liveStart!);
+        }
         await _applyPreferredAudioRoute();
         _syncJoinAnimations(room, animate: false);
         _syncHostPresenceWatchdog(room);
@@ -646,7 +663,6 @@ class _VideoCallPageState extends State<VideoCallPage>
       });
       l.on<RoomDisconnectedEvent>((e) {
         if (!mounted || _exiting) return;
-        _heartbeatTimer?.cancel();
         _hostPresenceWatchdog?.cancel();
         final reason = (e.reason ?? 'unknown').toString();
         if (!_isHost) {
@@ -657,7 +673,12 @@ class _VideoCallPageState extends State<VideoCallPage>
           );
           return;
         }
-        setState(() => _error = 'Disconnected: $reason');
+        unawaited(_checkHostRoomLive());
+        _hudTimer?.cancel();
+        setState(() {
+          _error = 'Disconnected: $reason';
+          _timerText = 'DISCONNECTED';
+        });
       });
 
       l.on<LocalTrackPublishedEvent>((_) async => _attachLocalPreview(room));
@@ -758,24 +779,16 @@ class _VideoCallPageState extends State<VideoCallPage>
 
       _liveStart = DateTime.now();
       _hudTimer?.cancel();
-      _hudTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (!mounted || _liveStart == null) return;
-        final diff = DateTime.now().difference(_liveStart!);
-        final hh = diff.inHours;
-        final mm = diff.inMinutes.remainder(60).toString().padLeft(2, '0');
-        final ss = diff.inSeconds.remainder(60).toString().padLeft(2, '0');
-        final hPrefix = hh > 0 ? '$hh:' : '';
-        setState(() => _timerText = 'LIVE • $hPrefix$mm:$ss');
-      });
       if (_isHost) {
+        _timerText = 'CHECKING ROOM';
         _heartbeatTimer?.cancel();
         _heartbeatTimer = Timer.periodic(const Duration(seconds: 30), (
           _,
         ) async {
-          try {
-            await widget.live.heartbeat(widget.room.roomId);
-          } catch (_) {}
+          await _checkHostRoomLive();
         });
+      } else {
+        _startLiveHud(_liveStart!);
       }
 
       setState(() {
@@ -783,6 +796,10 @@ class _VideoCallPageState extends State<VideoCallPage>
         _connecting = false;
       });
       _syncHostPresenceWatchdog(room);
+      if (_isHost) {
+        await _checkHostRoomLive();
+        if (_exiting) return;
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _showSelfJoinAnimation();
@@ -3730,15 +3747,47 @@ class _VideoCallPageState extends State<VideoCallPage>
   }
 
   void _bindSocketConnectionEvents() {
-    if (!_pkCapable || !Get.isRegistered<RoomsSocketService>()) return;
+    if (!Get.isRegistered<RoomsSocketService>()) return;
     _socketConnectionSub?.cancel();
     _socketConnectionSub = Get.find<RoomsSocketService>().connectionEvents
         .listen((event) async {
           final name = (event['event'] ?? '').toString();
           if (name == 'connect' || name == 'reconnect') {
-            await _syncPkState();
+            if (_isHost) await _checkHostRoomLive();
+            if (_exiting) return;
+            if (_pkCapable) await _syncPkState();
           }
         });
+  }
+
+  Future<void> _checkHostRoomLive() async {
+    if (!_isHost ||
+        !mounted ||
+        _exiting ||
+        _room == null ||
+        _checkingHostRoomLive ||
+        widget.devMode)
+      return;
+    _checkingHostRoomLive = true;
+    try {
+      await widget.live.heartbeat(widget.room.roomId);
+      if (mounted &&
+          !_exiting &&
+          _error == null &&
+          _hudTimer?.isActive != true) {
+        _liveStart ??= DateTime.now();
+        _startLiveHud(_liveStart!);
+      }
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 409 ||
+          error.response?.statusCode == 404) {
+        await _exitBecauseRoomEnded('ended');
+      }
+    } catch (_) {
+      // A transient connection failure does not establish that the room ended.
+    } finally {
+      _checkingHostRoomLive = false;
+    }
   }
 
   Future<void> _exitBecauseRoomEnded(String reason) async {
