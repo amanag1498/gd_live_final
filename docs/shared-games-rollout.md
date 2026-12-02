@@ -45,6 +45,7 @@ The installed clients omit the displayed round key. The backend binds a new requ
 
 ### Recovery and edge cases
 
+- After recording opening balances, GD Admin → Shared games → Adjust treasury can add or withdraw shared units for each game. Every adjustment requires a reason and records the acting admin in the ledger. Withdrawals must leave enough treasury to cover any outcome of an in-progress round.
 - Run both shared-game migrations on each app VPS before restarting workers. Once an app has mirrored a shared round, the shared-mode latch keeps legacy writers disabled even if a flag is removed. A switch back to independent rounds requires a reconciled migration.
 - Shared admin refunds use the existing local bet action. The host serializes the refund with settlement and reverses the original allocation once. Accepted bets can be refunded before settlement starts. Losing bets can be refunded after settlement when the treasury can cover the reversal. Paid winning bets retain their payout. Requests with a lost reply remain queued locally.
 - A pending acceptance blocks a new tap for that player and game until the original request resolves. Rejected reservations restore wallet coins without adding lifetime spend. Recovered acceptances reuse the original debit. Game debits retain the apps’ existing exclusion from lifetime spend.

@@ -64,6 +64,44 @@ class Engine
         }, 3);
     }
 
+    public function adjustTreasury(Game $game, int $delta, string $reference, string $reason, int $adminId): bool
+    {
+        return DB::transaction(function () use ($game, $delta, $reference, $reason, $adminId) {
+            $account = $this->account($game, true);
+            $existing = DB::table('shared_game_ledger')->where('game', $game->value)
+                ->where('event', 'treasury_adjustment')->where('reference', $reference)->first();
+            if ($existing) {
+                $details = $this->decode($existing->details);
+                abort_unless((int) $existing->treasury_delta === $delta && $details['admin_id'] === $adminId
+                    && $details['reason'] === $reason, 409, 'This adjustment reference has already been used.');
+
+                return false;
+            }
+
+            abort_unless($this->hasOpeningBalances($game), 409, 'Record the opening balances before adjusting the treasury.');
+            $before = (int) $account->treasury;
+            abort_if($delta === 0 || $delta > PHP_INT_MAX - $before, 409, 'The adjustment is outside the allowed balance range.');
+            $after = $before + $delta;
+            abort_if($after < 0, 409, 'The withdrawal exceeds the treasury balance.');
+            if ($delta < 0) {
+                $round = $this->rounds($game)->whereIn('status', ['open', 'locked'])->latest('id')->first();
+                if ($round) {
+                    $multipliers = $this->decode($round->rules)['multipliers'];
+                    foreach ($this->decode($round->totals) as $pot => $stake) {
+                        abort_if($stake * $multipliers[$pot] > $after, 409, 'This withdrawal would leave the current round underfunded.');
+                    }
+                }
+            }
+
+            $this->ledger($game, 'treasury_adjustment', $reference, $delta, 0, [
+                'admin_id' => $adminId, 'reason' => $reason, 'treasury_before' => $before, 'treasury_after' => $after,
+            ]);
+            $this->bump($game);
+
+            return true;
+        }, 3);
+    }
+
     public function submit(Game $game, string $app, array $bet): array
     {
         return DB::transaction(function () use ($game, $app, $bet) {
@@ -203,6 +241,7 @@ class Engine
     {
         $account = $this->account($game);
         $round = $this->rounds($game)->latest('id')->first();
+        $openingRecorded = $this->hasOpeningBalances($game);
 
         return [
             'game' => $game, 'account' => $account, 'rates' => $this->decode($account->rates),
@@ -212,7 +251,8 @@ class Engine
                 ->groupBy('app')->get()->keyBy('app'),
             'sync' => DB::table('shared_game_app_states')->where('game', $game->value)->get()->keyBy('app'),
             'ledger' => DB::table('shared_game_ledger')->where('game', $game->value)->latest('id')->limit(15)->get(),
-            'can_open' => ! $round && ! $this->hasOpeningBalances($game),
+            'can_open' => ! $round && ! $openingRecorded,
+            'opening_recorded' => $openingRecorded,
         ];
     }
 

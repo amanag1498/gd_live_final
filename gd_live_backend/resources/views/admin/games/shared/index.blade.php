@@ -13,14 +13,14 @@
   .shared-game-table tbody th { white-space: nowrap; }
   .shared-game-table caption { text-align: start; margin-bottom: .5rem; }
   .shared-game-panel fieldset { min-width: 0; }
-  .shared-game-panel input, .shared-game-panel select {
+  .shared-game-panel input, .shared-game-panel select, .shared-game-panel textarea {
     border: 1px solid var(--color-gray-300, #d0d5dd);
     padding-inline: .75rem;
   }
-  .dark .shared-game-panel input, .dark .shared-game-panel select {
+  .dark .shared-game-panel input, .dark .shared-game-panel select, .dark .shared-game-panel textarea {
     border-color: var(--color-gray-700, #344054);
   }
-  .shared-game-panel input:focus-visible, .shared-game-panel select:focus-visible {
+  .shared-game-panel input:focus-visible, .shared-game-panel select:focus-visible, .shared-game-panel textarea:focus-visible {
     outline: 2px solid var(--color-brand-500, #465fff);
     outline-offset: 2px;
   }
@@ -46,7 +46,12 @@
       $account = $panel['account'];
       $round = $panel['round'];
       $validation = $errors->getBag($game->value);
-      $units = fn ($value) => rtrim(rtrim(number_format($value / 1000000, 6, '.', ','), '0'), '.');
+      $treasuryValidation = $errors->getBag($game->value.'_treasury');
+      $units = function ($value) {
+          $whole = number_format(abs(intdiv((int) $value, 1000000)));
+          $fraction = rtrim(str_pad((string) abs((int) $value % 1000000), 6, '0', STR_PAD_LEFT), '0');
+          return ($value < 0 ? '-' : '').$whole.($fraction === '' ? '' : '.'.$fraction);
+      };
     @endphp
     <section class="shared-game-panel" aria-labelledby="{{ $game->value }}-heading">
       <div class="card">
@@ -64,6 +69,52 @@
               @endforeach
             @endif
           </dl>
+
+          <details class="mb-4" @if ($treasuryValidation->any()) open @endif>
+            <summary>Adjust treasury</summary>
+            @if ($panel['opening_recorded'])
+              <form class="mt-3" method="post" action="{{ route('admin.games.shared.treasury', ['game' => $game->value]) }}">
+                @csrf
+                <input type="hidden" name="treasury_reference" value="{{ \Illuminate\Support\Str::uuid() }}">
+                @if ($treasuryValidation->has('treasury_reference'))
+                  <div class="alert alert-danger" role="alert">{{ $treasuryValidation->first('treasury_reference') }}</div>
+                @endif
+                <div class="mb-3">
+                  <label class="form-label" for="{{ $game->value }}-treasury_action">Action</label>
+                  <select class="form-select w-full" id="{{ $game->value }}-treasury_action" name="treasury_action" required
+                    @if ($treasuryValidation->has('treasury_action')) aria-invalid="true" aria-describedby="{{ $game->value }}-treasury_action-error" @endif>
+                    <option value="">Choose an action</option>
+                    <option value="add" @selected($treasuryValidation->any() && old('treasury_action') === 'add')>Add funds</option>
+                    <option value="withdraw" @selected($treasuryValidation->any() && old('treasury_action') === 'withdraw')>Withdraw funds</option>
+                  </select>
+                  @if ($treasuryValidation->has('treasury_action'))
+                    <div class="text-danger" id="{{ $game->value }}-treasury_action-error">{{ $treasuryValidation->first('treasury_action') }}</div>
+                  @endif
+                </div>
+                <div class="mb-3">
+                  <label class="form-label" for="{{ $game->value }}-treasury_amount">Amount (shared units)</label>
+                  <input class="form-control w-full" id="{{ $game->value }}-treasury_amount" name="treasury_amount" type="number"
+                    min="0.000001" max="1000000000" step="0.000001" required
+                    value="{{ $treasuryValidation->any() ? old('treasury_amount') : '' }}"
+                    @if ($treasuryValidation->has('treasury_amount')) aria-invalid="true" aria-describedby="{{ $game->value }}-treasury_amount-error" @endif>
+                  @if ($treasuryValidation->has('treasury_amount'))
+                    <div class="text-danger" role="alert" id="{{ $game->value }}-treasury_amount-error">{{ $treasuryValidation->first('treasury_amount') }}</div>
+                  @endif
+                </div>
+                <div class="mb-3">
+                  <label class="form-label" for="{{ $game->value }}-treasury_reason">Reason</label>
+                  <textarea class="form-control w-full" id="{{ $game->value }}-treasury_reason" name="treasury_reason" rows="2" maxlength="500" required
+                    @if ($treasuryValidation->has('treasury_reason')) aria-invalid="true" aria-describedby="{{ $game->value }}-treasury_reason-error" @endif>{{ $treasuryValidation->any() ? old('treasury_reason') : '' }}</textarea>
+                  @if ($treasuryValidation->has('treasury_reason'))
+                    <div class="text-danger" id="{{ $game->value }}-treasury_reason-error">{{ $treasuryValidation->first('treasury_reason') }}</div>
+                  @endif
+                </div>
+                <button class="btn btn-primary" type="submit">Apply {{ $game->label() }} treasury adjustment</button>
+              </form>
+            @else
+              <p class="mt-2">Record the opening balances in Round settings to adjust the treasury.</p>
+            @endif
+          </details>
 
           <div class="shared-game-table">
             <table class="table table-sm">
@@ -148,7 +199,15 @@
             <summary>Recent ledger entries</summary>
             <ul class="mt-2">
             @forelse ($panel['ledger'] as $entry)
-              <li>{{ ucfirst($entry->event) }} · Treasury {{ $units($entry->treasury_delta) }} · Commission {{ $units($entry->commission_delta) }}</li>
+              @if ($entry->event === 'treasury_adjustment')
+                @php($details = json_decode($entry->details, true))
+                <li class="mb-2 break-words">
+                  {{ $entry->treasury_delta > 0 ? 'Funds added' : 'Funds withdrawn' }} · {{ $units(abs($entry->treasury_delta)) }} units<br>
+                  <small>{{ $details['reason'] }} · Admin #{{ $details['admin_id'] }} · {{ $entry->created_at }}</small>
+                </li>
+              @else
+                <li>{{ ucfirst($entry->event) }} · Treasury {{ $units($entry->treasury_delta) }} · Commission {{ $units($entry->commission_delta) }}</li>
+              @endif
             @empty
               <li>No entries yet.</li>
             @endforelse

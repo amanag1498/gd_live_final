@@ -7,6 +7,7 @@ use App\Services\SharedGames\Engine;
 use App\Services\SharedGames\Game;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class SharedGamesAdminController extends Controller
 {
@@ -46,6 +47,38 @@ class SharedGamesAdminController extends Controller
         ], (bool) $data['paused'], (int) $request->user()->id, $opening);
 
         return redirect()->route('admin.games.shared.index')->with('shared_game_notice', $game->label().' settings saved.');
+    }
+
+    public function adjustTreasury(Request $request, Game $game, Engine $engine)
+    {
+        abort_unless(config('shared_games.host'), 404);
+        $bag = $game->value.'_treasury';
+        $data = $request->validateWithBag($bag, [
+            'treasury_action' => ['required', 'in:add,withdraw'],
+            'treasury_amount' => ['required', 'numeric', 'decimal:0,6', 'min:0.000001', 'max:1000000000'],
+            'treasury_reason' => ['required', 'string', 'max:500'],
+            'treasury_reference' => ['required', 'uuid'],
+        ]);
+        $amount = $this->scale($data['treasury_amount'], 6);
+        try {
+            $applied = $engine->adjustTreasury(
+                $game,
+                $data['treasury_action'] === 'add' ? $amount : -$amount,
+                $data['treasury_reference'],
+                $data['treasury_reason'],
+                (int) $request->user()->id,
+            );
+        } catch (HttpException $error) {
+            if ($error->getStatusCode() !== 409) {
+                throw $error;
+            }
+
+            throw ValidationException::withMessages(['treasury_amount' => $error->getMessage()])->errorBag($bag);
+        }
+
+        $notice = $applied ? ' treasury adjusted.' : ' treasury adjustment was already applied.';
+
+        return redirect()->route('admin.games.shared.index')->with('shared_game_notice', $game->label().$notice);
     }
 
     private function scale(string $value, int $places): int

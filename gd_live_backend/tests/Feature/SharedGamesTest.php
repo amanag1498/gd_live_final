@@ -308,4 +308,67 @@ class SharedGamesTest extends TestCase
         $this->post(route('admin.games.shared.update', ['game' => 'teen_patti']), $open)->assertSessionHasNoErrors();
         $this->assertFalse((bool) $engine->account(Game::TeenPatti)->paused);
     }
+
+    public function test_admin_treasury_adjustments_are_audited_and_replays_do_not_change_the_balance(): void
+    {
+        config(['shared_games.host' => true]);
+        $game = Game::Lucky7;
+        $engine = app(Engine::class);
+        $admin = User::factory()->create();
+        $url = route('admin.games.shared.treasury', ['game' => $game->value]);
+        $addition = [
+            'treasury_action' => 'add', 'treasury_amount' => '25.125', 'treasury_reason' => 'Reserve top-up',
+            'treasury_reference' => (string) \Illuminate\Support\Str::uuid(),
+        ];
+
+        $this->actingAs(User::factory()->create())->post($url, $addition)->assertForbidden();
+        $admin->assignRole(Role::findOrCreate('admin', 'web'));
+        $this->actingAs($admin)->post($url, $addition)->assertSessionHasErrorsIn('seven_up_down_treasury', 'treasury_amount');
+        $engine->configure($game, ['gd_live' => 10_000, 'talkieo' => 2_000], true, $admin->id, ['treasury' => 100_000_000, 'commission' => 3_000_000]);
+
+        $this->post($url, $addition)->assertSessionHasNoErrors();
+        $this->post($url, $addition)->assertSessionHas('shared_game_notice', 'Lucky 7 treasury adjustment was already applied.');
+        $this->post($url, [...$addition, 'treasury_amount' => '99'])
+            ->assertSessionHasErrorsIn('seven_up_down_treasury', 'treasury_amount');
+        $withdrawal = [
+            'treasury_action' => 'withdraw', 'treasury_amount' => '15.000001', 'treasury_reason' => 'Reserve transferred',
+            'treasury_reference' => (string) \Illuminate\Support\Str::uuid(),
+        ];
+        $this->post($url, [...$withdrawal, 'treasury_amount' => '200'])->assertSessionHasErrorsIn('seven_up_down_treasury', 'treasury_amount');
+        $this->post($url, $withdrawal)->assertSessionHasNoErrors();
+
+        $account = $engine->account($game);
+        $this->assertSame(110_124_999, (int) $account->treasury);
+        $this->assertSame(3_000_000, (int) $account->commission);
+        $audit = DB::table('shared_game_ledger')->where('event', 'treasury_adjustment')->orderBy('id')->get();
+        $this->assertCount(2, $audit);
+        $this->assertSame([
+            'admin_id' => $admin->id, 'reason' => 'Reserve transferred', 'treasury_before' => 125_125_000, 'treasury_after' => 110_124_999,
+        ], json_decode($audit[1]->details, true));
+        $this->get(route('admin.games.shared.index'))->assertOk()->assertSee('Funds withdrawn')->assertSee('Reserve transferred');
+    }
+
+    public function test_treasury_withdrawal_cannot_remove_funds_reserved_by_an_open_round(): void
+    {
+        config(['games.teen_patti.payout_multiplier' => 3]);
+        $game = Game::TeenPatti;
+        $engine = app(Engine::class);
+        $engine->configure($game, ['gd_live' => 10_000, 'talkieo' => 2_000], false, 1, ['treasury' => 500_000_000, 'commission' => 0]);
+        $engine->tick($game);
+        $round = $engine->status($game, 'gd_live', [])['round'];
+        $this->travel(2)->seconds();
+        $engine->submit($game, 'gd_live', [
+            'local_bet_id' => 1, 'round_key' => $round['round_key'], 'pot' => 'A', 'amount' => 100,
+            'participant' => str_repeat('a', 64),
+        ]);
+        try {
+            $engine->adjustTreasury($game, -296_000_000, 'too-much', 'Test active liability', 1);
+            $this->fail('The round needs at least 300 treasury units.');
+        } catch (HttpException $error) {
+            $this->assertSame(409, $error->getStatusCode());
+        }
+        $this->assertSame(595_000_000, (int) $engine->account($game)->treasury);
+        $this->assertTrue($engine->adjustTreasury($game, -295_000_000, 'within-limit', 'Test exact active liability', 1));
+        $this->assertSame(300_000_000, (int) $engine->account($game)->treasury);
+    }
 }

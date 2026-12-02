@@ -212,6 +212,7 @@ Route::middleware(['auth', 'not_blocked', 'role:admin'])->prefix('admin')->name(
     Route::put('settings/games', [AdminSettingsController::class, 'updateGames'])->name('settings.games.update');
     Route::get('games/shared', [\App\Http\Controllers\Admin\SharedGamesAdminController::class, 'index'])->name('games.shared.index');
     Route::post('games/shared/{game}', [\App\Http\Controllers\Admin\SharedGamesAdminController::class, 'update'])->name('games.shared.update');
+    Route::post('games/shared/{game}/treasury', [\App\Http\Controllers\Admin\SharedGamesAdminController::class, 'adjustTreasury'])->name('games.shared.treasury');
 
     Route::get('games/teen-patti', [TeenPattiAdminController::class, 'dashboard'])->name('games.teen-patti.dashboard');
     Route::get('games/teen-patti/report', [TeenPattiAdminController::class, 'report'])->name('games.teen-patti.report');
