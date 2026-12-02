@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=www-data
-WorkingDirectory=/var/www/gd-live/current/gd-live-backend
+WorkingDirectory=/var/www/gd_live_final/gd_live_backend
 ExecStart=/usr/bin/php8.4 artisan shared-games:work %i
 Restart=on-failure
 RestartSec=3
