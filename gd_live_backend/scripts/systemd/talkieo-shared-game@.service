@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=www-data
-WorkingDirectory="/var/www/liveapp/current/liveapp laravel"
+WorkingDirectory=/var/www/liveapp/current/liveapp laravel
 ExecStart=/usr/bin/php8.3 artisan shared-games:work %i
 Restart=on-failure
 RestartSec=3
