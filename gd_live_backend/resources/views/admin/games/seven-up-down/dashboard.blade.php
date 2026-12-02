@@ -20,6 +20,9 @@
       <p class="text-muted mb-0">Backend-controlled two-dice game: totals 2–6 win Down, total 7 wins Exact 7, and totals 8–12 win Up.</p>
     </div>
     <div class="d-flex gap-2">
+      @if (config('shared_games.host'))
+        <a href="{{ route('admin.games.shared.index') }}" class="btn btn-primary">Shared games</a>
+      @endif
       <a href="{{ route('admin.settings.games.edit', ['game' => 'seven_up_down']) }}" class="btn btn-light border">Game Settings</a>
       <a href="{{ route('admin.games.seven-up-down.report') }}" class="btn btn-light border">User Report</a>
       <a href="{{ route('admin.games.seven-up-down.rounds') }}" class="btn btn-light border">Rounds</a>

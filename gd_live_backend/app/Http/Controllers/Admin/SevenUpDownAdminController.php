@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\SharedGames\Game as SharedGame;
 use App\Models\SevenUpDownBet;
 use App\Models\SevenUpDownRound;
 use App\Services\AdminAuditService;
@@ -18,6 +19,10 @@ class SevenUpDownAdminController extends Controller
 
     public function dashboard()
     {
+        if (config('shared_games.host') && SharedGame::Lucky7->shared()) {
+            return redirect()->route('admin.games.shared.index');
+        }
+
         return view('admin.games.seven-up-down.dashboard', [
             'payload' => $this->seven_up_down->adminDashboardPayload(),
         ]);
@@ -162,7 +167,7 @@ class SevenUpDownAdminController extends Controller
         ]);
 
         $before = $bet->toArray();
-        $refunded = $this->seven_up_down->refundBet($bet, $data['note'] ?? null);
+        $refunded = $this->seven_up_down->refundBet($bet, $data['note'] ?? null, (int) $request->user()->id);
         $this->audits->log(
             'games',
             'seven_up_down_bet_refunded',

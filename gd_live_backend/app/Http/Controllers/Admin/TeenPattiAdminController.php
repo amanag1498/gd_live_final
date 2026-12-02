@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\SharedGames\Game as SharedGame;
 use App\Models\TeenPattiBet;
 use App\Models\TeenPattiRound;
 use App\Services\TeenPattiService;
@@ -16,6 +17,10 @@ class TeenPattiAdminController extends Controller
 
     public function dashboard()
     {
+        if (config('shared_games.host') && SharedGame::TeenPatti->shared()) {
+            return redirect()->route('admin.games.shared.index');
+        }
+
         return view('admin.games.teen-patti.dashboard', [
             'payload' => $this->teenPatti->adminDashboardPayload(),
         ]);
@@ -133,7 +138,7 @@ class TeenPattiAdminController extends Controller
             'note' => 'nullable|string|max:500',
         ]);
 
-        $refunded = $this->teenPatti->refundBet($bet, $data['note'] ?? null);
+        $refunded = $this->teenPatti->refundBet($bet, $data['note'] ?? null, (int) $request->user()->id);
 
         return back()->with('ok', "Bet #{$refunded->id} refunded successfully.");
     }

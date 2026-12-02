@@ -34,7 +34,7 @@ class AppMaintenanceMode
         // and disconnect cleanup working while client traffic is in maintenance.
         // This key is server-only and is already used to trust the same calls in
         // the client-version middleware and internal websocket controllers.
-        if ($this->isTrustedRealtimeServerRequest($request)) {
+        if ($request->is('api/internal/shared-games/*') || $this->isTrustedRealtimeServerRequest($request)) {
             return true;
         }
 

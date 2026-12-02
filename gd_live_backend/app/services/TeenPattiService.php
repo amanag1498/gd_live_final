@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Services\SharedGames\Game as SharedGame;
+use App\Services\SharedGames\LocalGames;
+
 use App\Models\TeenPattiBet;
 use App\Models\TeenPattiFinancialAccount;
 use App\Models\TeenPattiFinancialLedgerEntry;
@@ -117,6 +120,12 @@ class TeenPattiService
 
     public function snapshotForUser(User $user): array
     {
+        if (SharedGame::TeenPatti->shared()) {
+            abort_unless($this->enabled(), 403, 'Teen Patti is currently unavailable.');
+
+            return app(LocalGames::class)->snapshot(SharedGame::TeenPatti, $this->publicSettings(), $user);
+        }
+
         if (! $this->enabled()) {
             throw new HttpException(403, 'Teen Patti is currently unavailable.');
         }
@@ -136,6 +145,10 @@ class TeenPattiService
 
     public function publicRoundSnapshot(): array
     {
+        if (SharedGame::TeenPatti->shared() && $this->enabled()) {
+            return ['ok' => true, 'enabled' => true, ...app(LocalGames::class)->snapshot(SharedGame::TeenPatti, $this->publicSettings())];
+        }
+
         if (! $this->enabled()) {
             return [
                 'ok' => false,
@@ -158,6 +171,10 @@ class TeenPattiService
 
     public function historyPayload(int $limit = 10): array
     {
+        if (SharedGame::TeenPatti->shared()) {
+            return array_slice(app(LocalGames::class)->snapshot(SharedGame::TeenPatti, $this->publicSettings())['history'], 0, $limit);
+        }
+
         return TeenPattiRound::query()
             ->whereIn('status', ['settled', 'cancelled'])
             ->latest('id')
@@ -170,6 +187,12 @@ class TeenPattiService
 
     public function placeBet(User $user, string $pot, int $amount, ?string $idempotencyKey = null): array
     {
+        if (SharedGame::TeenPatti->shared()) {
+            abort_unless($this->enabled(), 403, 'Teen Patti is currently unavailable.');
+
+            return app(LocalGames::class)->placeBet(SharedGame::TeenPatti, $user, $pot, $amount, $idempotencyKey, $this->publicSettings());
+        }
+
         if (! $this->enabled()) {
             throw new HttpException(403, 'Teen Patti is currently unavailable.');
         }
@@ -298,7 +321,7 @@ class TeenPattiService
 
     public function adminDashboardPayload(): array
     {
-        $round = $this->enabled() ? $this->resolveCurrentRound(createIfIdle: false) : null;
+        $round = $this->enabled() && ! SharedGame::TeenPatti->shared() ? $this->resolveCurrentRound(createIfIdle: false) : null;
 
         return [
             'settings' => $this->publicSettings(),
@@ -464,6 +487,8 @@ class TeenPattiService
 
     public function tick(?TeenPattiRound $round = null): ?TeenPattiRound
     {
+        abort_if(SharedGame::TeenPatti->shared() && $round === null, 409, 'Use the shared game worker.');
+
         if (! $this->enabled()) {
             throw new HttpException(403, 'Teen Patti is currently unavailable.');
         }
@@ -477,6 +502,8 @@ class TeenPattiService
 
     public function reconcileRound(TeenPattiRound $round): array
     {
+        abort_if(data_get($round->meta, 'shared'), 409, 'This round is managed by the shared engine.');
+
         $refreshed = DB::transaction(function () use ($round) {
             /** @var TeenPattiRound $lockedRound */
             $lockedRound = TeenPattiRound::query()
@@ -535,8 +562,12 @@ class TeenPattiService
         ];
     }
 
-    public function refundBet(TeenPattiBet $bet, ?string $note = null): TeenPattiBet
+    public function refundBet(TeenPattiBet $bet, ?string $note = null, ?int $actorId = null): TeenPattiBet
     {
+        if (data_get($bet->meta, 'shared')) {
+            return app(LocalGames::class)->refund(SharedGame::TeenPatti, $bet, $note, $actorId);
+        }
+
         return DB::transaction(function () use ($bet, $note) {
             /** @var TeenPattiBet $lockedBet */
             $lockedBet = TeenPattiBet::query()
@@ -617,6 +648,8 @@ class TeenPattiService
 
     public function ensureCurrentRound(): TeenPattiRound
     {
+        abort_if(SharedGame::TeenPatti->shared(), 409, 'Use the shared game worker.');
+
         if (! $this->enabled()) {
             throw new HttpException(403, 'Teen Patti is currently unavailable.');
         }
@@ -651,6 +684,8 @@ class TeenPattiService
 
     public function pruneIdleRounds(int $hours = 24): int
     {
+        abort_if(SharedGame::TeenPatti->shared(), 409, 'Shared round history is retained.');
+
         $cutoff = now()->subHours(max(1, $hours));
 
         return TeenPattiRound::query()
@@ -718,6 +753,8 @@ class TeenPattiService
 
     public function refreshRoundState(TeenPattiRound $round): TeenPattiRound
     {
+        abort_if(data_get($round->meta, 'shared'), 409, 'This round is managed by the shared engine.');
+
         $now = CarbonImmutable::now();
 
         if ($round->status === 'open' && $now->greaterThanOrEqualTo($round->locks_at)) {
@@ -745,6 +782,8 @@ class TeenPattiService
 
     public function settleRound(TeenPattiRound $round): TeenPattiRound
     {
+        abort_if(data_get($round->meta, 'shared'), 409, 'This round is managed by the shared engine.');
+
         return DB::transaction(function () use ($round) {
             /** @var TeenPattiRound $lockedRound */
             $lockedRound = TeenPattiRound::query()
@@ -807,6 +846,8 @@ class TeenPattiService
 
     private function createRound(CarbonImmutable $startsAt): TeenPattiRound
     {
+        abort_if(SharedGame::TeenPatti->shared(), 409, 'Use the shared game worker.');
+
         $lockAt = $startsAt->addSeconds($this->roundDurationSeconds());
         $endsAt = $lockAt->addSeconds($this->bettingLockSeconds());
         $displayUntil = $endsAt->addSeconds($this->resultDisplaySeconds());
@@ -844,13 +885,13 @@ class TeenPattiService
             'B' => (int) $round->total_bet_b,
             'C' => (int) $round->total_bet_c,
         ];
-        $multiplier = $this->roundPayoutMultiplier($round);
-        $payouts = collect($totals)
-            ->map(fn (int $total) => $total * $multiplier)
-            ->all();
+        return $this->decideWinner($totals, $bets->isEmpty(), $this->roundPayoutMultiplier($round), $this->winningStrategyMode());
+    }
 
-        $mode = $this->winningStrategyMode();
-        if ($bets->isEmpty()) {
+    public function decideWinner(array $totals, bool $empty, int $multiplier, string $mode, ?int $treasury = null): array
+    {
+        $payouts = array_map(fn (int $total) => $total * $multiplier, $totals);
+        if ($empty) {
             return [
                 'pot' => ['A', 'B', 'C'][random_int(0, 2)],
                 'meta' => [
@@ -869,7 +910,7 @@ class TeenPattiService
         };
 
         if ($mode === 'treasury_affordable') {
-            return $this->treasuryAffordableWinningPot($totals, $payouts, $multiplier);
+            return $this->treasuryAffordableWinningPot($totals, $payouts, $multiplier, $treasury);
         }
 
         return [
@@ -883,9 +924,9 @@ class TeenPattiService
         ];
     }
 
-    private function treasuryAffordableWinningPot(array $totals, array $payouts, int $multiplier): array
+    private function treasuryAffordableWinningPot(array $totals, array $payouts, int $multiplier, ?int $treasury): array
     {
-        $treasuryBalance = (int) $this->financials->account()->treasury_balance_coins;
+        $treasuryBalance = $treasury ?? (int) $this->financials->account()->treasury_balance_coins;
         $minimumLiability = min($payouts);
         $minimumLiabilityPots = collect(['A', 'B', 'C'])
             ->filter(fn (string $pot) => $payouts[$pot] === $minimumLiability)
@@ -1139,7 +1180,7 @@ class TeenPattiService
         ];
     }
 
-    private function buildCardReveal(): array
+    public function buildCardReveal(): array
     {
         return [
             'winning_hand' => $this->drawCards(3),

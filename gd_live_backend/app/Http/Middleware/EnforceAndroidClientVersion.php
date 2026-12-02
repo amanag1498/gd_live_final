@@ -49,6 +49,7 @@ class EnforceAndroidClientVersion
     private function shouldBypass(Request $request): bool
     {
         return $this->isTrustedRealtimeServerRequest($request)
+            || $request->is('api/internal/shared-games/*')
             || $this->isPaymentProviderCallback($request)
             || $request->is('api/ping')
             || $request->is('api/health/*')

@@ -1,0 +1,15 @@
+[Unit]
+Description=GD Live shared game %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/gd-live/current/gd-live-backend
+ExecStart=/usr/bin/php8.4 artisan shared-games:work %i
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

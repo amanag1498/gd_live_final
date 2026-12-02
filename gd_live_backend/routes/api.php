@@ -292,3 +292,6 @@ Route::middleware('throttle:240,1')->post('/ws/moderation/persist-chat-action', 
 Route::middleware('throttle:240,1')->get('/ws/games/teen-patti/snapshot', [TeenPattiController::class, 'internalSnapshot']);
 Route::middleware('throttle:240,1')->get('/ws/games/greedy/snapshot', [GreedyGameController::class, 'internalSnapshot']);
 Route::middleware('throttle:240,1')->get('/ws/games/seven-up-down/snapshot', [SevenUpDownController::class, 'internalSnapshot']);
+
+Route::post('/internal/shared-games/{game}/{operation}', \App\Http\Controllers\Api\SharedGameEngineController::class)
+    ->whereIn('operation', ['status', 'bet', 'ack', 'refund']);

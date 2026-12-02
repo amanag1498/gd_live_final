@@ -463,3 +463,5 @@ Artisan::command('levels:recalculate {--user=} {--dry-run}', function (UserLevel
         ])->all()
     );
 })->purpose('Recalculate lifetime spend and user levels from wallet transactions');
+
+require __DIR__.'/shared-games-console.php';
