@@ -3,6 +3,7 @@
 @section('content')
 @php
   $settings = $payload['settings'] ?? [];
+  $sharedEngine = $payload['shared_engine'] ?? false;
   $round = $payload['current_round'] ?? null;
   $recentRounds = $payload['recent_rounds'] ?? collect();
   $recentBets = $payload['recent_bets'] ?? collect();
@@ -28,10 +29,12 @@
       <a href="{{ route('admin.games.seven-up-down.rounds') }}" class="btn btn-light border">Rounds</a>
       <a href="{{ route('admin.games.seven-up-down.bets') }}" class="btn btn-light border">Bets</a>
       <a href="{{ route('admin.games.seven-up-down.payouts') }}" class="btn btn-light border">Payouts</a>
-      <form method="post" action="{{ route('admin.games.seven-up-down.tick') }}">
-        @csrf
-        <button class="btn btn-primary">Tick Round</button>
-      </form>
+      @unless ($sharedEngine)
+        <form method="post" action="{{ route('admin.games.seven-up-down.tick') }}">
+          @csrf
+          <button class="btn btn-primary">Tick Round</button>
+        </form>
+      @endunless
     </div>
   </div>
 
@@ -48,8 +51,8 @@
   </div>
 
   <div class="row g-3 mb-4">
-    <div class="col-md-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Treasury Balance</div><div class="fs-4 fw-semibold">{{ number_format((int) data_get($financialAccount, 'treasury_balance_coins', 0)) }}</div></div></div></div>
-    <div class="col-md-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">Company Commission</div><div class="fs-4 fw-semibold">{{ number_format((int) data_get($financialAccount, 'company_commission_balance_coins', 0)) }}</div></div></div></div>
+    <div class="col-md-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ $sharedEngine ? 'Previous GD Live Treasury' : 'Treasury Balance' }}</div><div class="fs-4 fw-semibold">{{ number_format((int) data_get($financialAccount, 'treasury_balance_coins', 0)) }}</div></div></div></div>
+    <div class="col-md-6"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted small">{{ $sharedEngine ? 'Previous GD Live Commission' : 'Company Commission' }}</div><div class="fs-4 fw-semibold">{{ number_format((int) data_get($financialAccount, 'company_commission_balance_coins', 0)) }}</div></div></div></div>
   </div>
 
   <div class="row g-3 mb-4">
@@ -88,15 +91,17 @@
               @endforeach
             </div>
             <div class="d-flex gap-2">
-              <form method="post" action="{{ route('admin.games.seven-up-down.tick') }}">
-                @csrf
-                <input type="hidden" name="round_id" value="{{ $round['id'] }}">
-                <button class="btn btn-outline-primary btn-sm">Tick This Round</button>
-              </form>
-              <form method="post" action="{{ route('admin.games.seven-up-down.rounds.reconcile', $round['id']) }}">
-                @csrf
-                <button class="btn btn-outline-dark btn-sm">Reconcile This Round</button>
-              </form>
+              @unless ($sharedEngine)
+                <form method="post" action="{{ route('admin.games.seven-up-down.tick') }}">
+                  @csrf
+                  <input type="hidden" name="round_id" value="{{ $round['id'] }}">
+                  <button class="btn btn-outline-primary btn-sm">Tick This Round</button>
+                </form>
+                <form method="post" action="{{ route('admin.games.seven-up-down.rounds.reconcile', $round['id']) }}">
+                  @csrf
+                  <button class="btn btn-outline-dark btn-sm">Reconcile This Round</button>
+                </form>
+              @endunless
             </div>
           @else
             <div class="text-muted">Lucky 7 is disabled or no round is available yet.</div>
@@ -191,9 +196,10 @@
     </div>
   </div>
 
-  <div class="card border-0 shadow-sm mt-4">
+  <div id="gd-live-ledger" class="card border-0 shadow-sm mt-4" style="scroll-margin-top: 6rem;">
     <div class="card-body">
       <h5 class="mb-3">Financial Audit Ledger</h5>
+      @if ($sharedEngine)<p class="text-muted">Previous GD Live treasury and commission entries in GD Live coins.</p>@endif
       <div class="table-responsive">
         <table class="table align-middle mb-0">
           <thead><tr><th>Event</th><th>Round</th><th>Bet</th><th>Treasury Delta</th><th>Commission Delta</th><th>Occurred</th></tr></thead>

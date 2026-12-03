@@ -58,6 +58,9 @@
         <div class="card-body">
           <h2 class="h4" id="{{ $game->value }}-heading">{{ $game->label() }}</h2>
           <p>{{ ! $game->shared() ? 'Legacy mode' : ($account->paused ? 'Betting paused' : 'Shared betting active') }}</p>
+          <a class="btn btn-light border mt-2" href="{{ route($game === \App\Services\SharedGames\Game::TeenPatti ? 'admin.games.teen-patti.dashboard' : 'admin.games.seven-up-down.dashboard') }}#gd-live-ledger">
+            {{ $game->label() }} GD Live ledger
+          </a>
 
           <dl class="shared-game-balances">
             <dt>Treasury</dt><dd>{{ $units($account->treasury) }} units</dd>

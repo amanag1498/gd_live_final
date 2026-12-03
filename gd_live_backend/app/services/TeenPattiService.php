@@ -321,11 +321,22 @@ class TeenPattiService
 
     public function adminDashboardPayload(): array
     {
-        $round = $this->enabled() && ! SharedGame::TeenPatti->shared() ? $this->resolveCurrentRound(createIfIdle: false) : null;
+        $game = SharedGame::TeenPatti;
+        $shared = $game->shared();
+        $settings = $this->publicSettings();
+        if ($shared) {
+            $snapshot = app(LocalGames::class)->snapshot($game, $settings);
+            $settings = $snapshot['settings'];
+            $currentRound = $snapshot['round'];
+        } else {
+            $round = $this->enabled() ? $this->resolveCurrentRound(createIfIdle: false) : null;
+            $currentRound = $round ? $this->roundPayload($round) : null;
+        }
 
         return [
-            'settings' => $this->publicSettings(),
-            'current_round' => $round ? $this->roundPayload($round) : null,
+            'settings' => $settings,
+            'current_round' => $currentRound,
+            'shared_engine' => $shared,
             'company_summary' => $this->adminCompanySummary(),
             'financial_account' => $this->adminFinancialAccountPayload(),
             'recent_financial_ledger_entries' => $this->adminFinancialLedgerEntries(),

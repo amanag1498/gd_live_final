@@ -81,6 +81,9 @@ class PanelNavigation
                     self::item('Teen Patti', 'admin.games.teen-patti.dashboard', 'gamepad', ['admin.games.teen-patti.*']),
                     self::item('Greedy', 'admin.games.greedy.dashboard', 'gamepad', ['admin.games.greedy.*']),
                     self::item('Lucky 7', 'admin.games.seven-up-down.dashboard', 'gamepad', ['admin.games.seven-up-down.*']),
+                    ...(config('shared_games.host') ? [
+                        self::item('Shared games', 'admin.games.shared.index', 'gamepad', ['admin.games.shared.*']),
+                    ] : []),
                     self::item('Fortune Wheel', 'admin.games.fortune-wheel.dashboard', 'gamepad', ['admin.games.fortune-wheel.*']),
                 ],
             ],

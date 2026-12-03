@@ -4,6 +4,7 @@
 
 @section('content')
   @php
+    $sharedEngine = $payload['shared_engine'] ?? false;
     $round = $payload['current_round'] ?? null;
     $recentRounds = collect($payload['recent_rounds'] ?? []);
     $recentBets = collect($payload['recent_bets'] ?? []);
@@ -54,10 +55,12 @@
             <a href="{{ route('admin.games.teen-patti.rounds') }}" class="btn btn-light border">Rounds</a>
             <a href="{{ route('admin.games.teen-patti.bets') }}" class="btn btn-light border">Bets</a>
             <a href="{{ route('admin.games.teen-patti.payouts') }}" class="btn btn-light border">Payouts</a>
-            <form method="post" action="{{ route('admin.games.teen-patti.tick') }}">
-              @csrf
-              <button class="btn btn-primary"><i class="ti ti-player-play me-1"></i> Tick Round</button>
-            </form>
+            @unless ($sharedEngine)
+              <form method="post" action="{{ route('admin.games.teen-patti.tick') }}">
+                @csrf
+                <button class="btn btn-primary"><i class="ti ti-player-play me-1"></i> Tick Round</button>
+              </form>
+            @endunless
           </div>
         </div>
       </div>
@@ -106,7 +109,7 @@
       <div class="col-md-6 col-xl-3">
         <div class="card tp-stat-card h-100">
           <div class="card-body">
-            <span class="tp-stat-label">Teen Patti Treasury</span>
+            <span class="tp-stat-label">{{ $sharedEngine ? 'Previous GD Live Treasury' : 'Teen Patti Treasury' }}</span>
             <div class="tp-stat-value {{ $treasuryBalance >= 0 ? 'text-success' : 'text-danger' }}">{{ number_format($treasuryBalance) }}</div>
             <div class="tp-stat-meta">95% bet allocations minus payouts</div>
           </div>
@@ -115,7 +118,7 @@
       <div class="col-md-6 col-xl-3">
         <div class="card tp-stat-card h-100">
           <div class="card-body">
-            <span class="tp-stat-label">Company Commission</span>
+            <span class="tp-stat-label">{{ $sharedEngine ? 'Previous GD Live Commission' : 'Company Commission' }}</span>
             <div class="tp-stat-value text-primary">{{ number_format($companyCommissionBalance) }}</div>
             <div class="tp-stat-meta">5% rounded-up bet commission ledger</div>
           </div>
@@ -130,6 +133,7 @@
           </div>
         </div>
       </div>
+      @unless ($sharedEngine)
       <div class="col-md-6 col-xl-3">
         <div class="card tp-stat-card h-100">
           <div class="card-body">
@@ -139,6 +143,7 @@
           </div>
         </div>
       </div>
+      @endunless
     </div>
 
     @php $companyProfit = (int) data_get($companySummary, 'profit_amount', 0); @endphp
@@ -181,14 +186,14 @@
       </div>
     </div>
 
-    <div class="card tp-ledger-card">
+    <div id="gd-live-ledger" class="card tp-ledger-card" style="scroll-margin-top: 6rem;">
       <div class="card-header tp-ledger-header">
         <div>
           <div class="d-flex align-items-center gap-2 mb-1">
             <span class="tp-ledger-icon"><i class="ti ti-list-details"></i></span>
             <h5 class="mb-0">Financial Ledger Audit</h5>
           </div>
-          <div class="small text-muted">Immutable treasury and commission movements. Values below are stored coin amounts.</div>
+          <div class="small text-muted">{{ $sharedEngine ? 'Previous GD Live treasury and commission entries in GD Live coins.' : 'Immutable treasury and commission movements in GD Live coins.' }}</div>
         </div>
         <div class="tp-ledger-header-balances">
           <span><small>Treasury</small><strong class="{{ $treasuryBalance >= 0 ? 'text-success' : 'text-danger' }}">{{ number_format($treasuryBalance) }}</strong></span>
@@ -336,14 +341,16 @@
               </div>
 
               <div class="mt-3 d-grid gap-2">
-                <form method="post" action="{{ route('admin.games.teen-patti.tick') }}">
-                  @csrf
-                  <button class="btn btn-primary w-100">Refresh Game State</button>
-                </form>
-                <form method="post" action="{{ route('admin.games.teen-patti.rounds.reconcile', $round['id']) }}">
-                  @csrf
-                  <button class="btn btn-outline-primary w-100">Reconcile Current Round</button>
-                </form>
+                @unless ($sharedEngine)
+                  <form method="post" action="{{ route('admin.games.teen-patti.tick') }}">
+                    @csrf
+                    <button class="btn btn-primary w-100">Refresh Game State</button>
+                  </form>
+                  <form method="post" action="{{ route('admin.games.teen-patti.rounds.reconcile', $round['id']) }}">
+                    @csrf
+                    <button class="btn btn-outline-primary w-100">Reconcile Current Round</button>
+                  </form>
+                @endunless
               </div>
             @else
               <p class="text-muted mb-0">No current round payload is available yet.</p>

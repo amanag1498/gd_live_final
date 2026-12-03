@@ -309,6 +309,39 @@ class SharedGamesTest extends TestCase
         $this->assertFalse((bool) $engine->account(Game::TeenPatti)->paused);
     }
 
+    public function test_shared_navigation_preserves_both_existing_game_ledgers(): void
+    {
+        config(['shared_games.host' => true, 'shared_games.enabled.teen_patti' => true, 'shared_games.enabled.seven_up_down' => true]);
+        $admin = User::factory()->create();
+        $admin->assignRole(Role::findOrCreate('admin', 'web'));
+        $engine = app(Engine::class);
+        $local = app(LocalGames::class);
+
+        foreach (['teen-patti' => Game::TeenPatti, 'seven-up-down' => Game::Lucky7] as $route => $game) {
+            $legacyAccount = DB::table($game->value.'_financial_accounts')->where('game_key', $game->value)->first();
+            DB::table($game->value.'_financial_ledger_entries')->insert([
+                $game->value.'_financial_account_id' => $legacyAccount->id,
+                'event_key' => 'previous-audit', 'event_type' => 'bet_allocation',
+                'treasury_delta_coins' => 19875, 'commission_delta_coins' => 25,
+                'treasury_balance_after_coins' => 19875, 'commission_balance_after_coins' => 25,
+                'occurred_at' => now(),
+            ]);
+            $engine->configure($game, ['gd_live' => 10000, 'talkieo' => 2000], false, $admin->id);
+            $engine->tick($game);
+            $local->sync($game);
+
+            $this->actingAs($admin)->get(route('admin.games.'.$route.'.dashboard'))->assertOk()
+                ->assertSee('Previous GD Live treasury and commission entries in GD Live coins.')
+                ->assertSee('19,875')
+                ->assertDontSee(route('admin.games.'.$route.'.tick'));
+        }
+
+        $gamesMenu = collect(\App\Support\PanelNavigation::admin())->firstWhere('title', 'Games');
+        $this->assertContains('admin.games.shared.index', array_column($gamesMenu['items'], 'route'));
+        $this->get(route('admin.games.shared.index'))->assertOk()
+            ->assertSee('Teen Patti GD Live ledger')->assertSee('Lucky 7 GD Live ledger');
+    }
+
     public function test_admin_treasury_adjustments_are_audited_and_replays_do_not_change_the_balance(): void
     {
         config(['shared_games.host' => true]);
